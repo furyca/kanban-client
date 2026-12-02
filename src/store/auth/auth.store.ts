@@ -25,6 +25,20 @@ interface AuthState {
   checkAuth: () => Promise<void>;
 }
 
+// Shared promise so that refreshes requested at the same time in this tab
+// reuse one network request.
+let refreshInFlight: Promise<boolean> | null = null;
+
+/**
+ * Runs the refresh while holding a cross-tab lock (Web Locks API), so two tabs
+ * never send the same, about-to-be-rotated cookie at once. A tab that waited
+ * for the lock sends the cookie the previous tab just received.
+ */
+const runRefreshOnce = (refresh: () => Promise<boolean>): Promise<boolean> =>
+  typeof navigator !== "undefined" && navigator.locks
+    ? navigator.locks.request("kanban-refresh-token", refresh)
+    : refresh();
+
 const errorMessage = (err: unknown, fallback: string) =>
   err instanceof Error && err.message ? err.message : fallback;
 
@@ -127,26 +141,36 @@ const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  refreshAccessToken: async () => {
-    try {
-      const res = await fetch(`${baseURL}/refresh-token`, {
-        method: "POST",
-        credentials: "include",
+  refreshAccessToken: () => {
+    // The server rotates the refresh token on every call, so concurrent
+    // refreshes must be collapsed into one request (see runRefreshOnce).
+    if (!refreshInFlight) {
+      refreshInFlight = runRefreshOnce(async () => {
+        try {
+          const res = await fetch(`${baseURL}/refresh-token`, {
+            method: "POST",
+            credentials: "include",
+          });
+
+          const data = await res.json();
+
+          if (!data.user || !data.accessToken) return false;
+
+          set({
+            accessToken: data.accessToken,
+            user: data.user,
+            isAuthenticated: true,
+          });
+
+          return true;
+        } catch {
+          return false;
+        }
+      }).finally(() => {
+        refreshInFlight = null;
       });
-
-      const data = await res.json();
-
-      if (!data.user || !data.accessToken) return false;
-
-      set({
-        accessToken: data.accessToken,
-        isAuthenticated: true,
-      });
-
-      return true;
-    } catch (error) {
-      return false;
     }
+    return refreshInFlight;
   },
 
   fetchUser: async () => {
