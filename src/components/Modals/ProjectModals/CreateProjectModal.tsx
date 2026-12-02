@@ -1,58 +1,51 @@
 import { FormProvider, useForm } from "react-hook-form";
-import useClickOutside from "@/hooks/useClickOutside";
-import { LegacyRef } from "react";
-import FormHeader from "../FormSections/FormHeader";
-import TitleSection from "../FormSections/TitleSection";
-import SubmitButton from "../FormElements/SubmitButton";
-import DescSection from "../FormSections/DescSection";
-import StatusField from "../FormSections/StatusField";
 import useProjectStore from "@/store/projects/project.store";
 import { CreateProjectInput } from "@/store/projects/type";
+import Modal, { ModalCancelButton, ModalPrimaryButton } from "../Modal";
+import { useFormDirtyCheck } from "@/hooks/useModalGuards";
+import TitleSection from "../FormSections/TitleSection";
+import DescSection from "../FormSections/DescSection";
+import StatusField from "../FormSections/StatusField";
+
+const defaultStatuses = () =>
+  ["To do", "In progress", "Done"].map((text) => ({ id: window.crypto.randomUUID(), text, project_id: "" }));
 
 const CreateProjectModal = () => {
-  const ref = useClickOutside();
-  const { createProject, loadingProjects } = useProjectStore();
+  const createProject = useProjectStore((s) => s.createProject);
+  const loadingProjects = useProjectStore((s) => s.loadingProjects);
   const methods = useForm<CreateProjectInput>({
-    mode: "onChange",
-    defaultValues: {
-      description: "",
-      statuses: [
-        {
-          id: window.crypto.randomUUID(),
-          text: "To do",
-        },
-        {
-          id: window.crypto.randomUUID(),
-          text: "In progress",
-        },
-        {
-          id: window.crypto.randomUUID(),
-          text: "Done",
-        },
-      ],
-    },
+    defaultValues: { title: "", description: "", statuses: defaultStatuses() },
   });
+  const isDirty = useFormDirtyCheck(methods);
 
   return (
     <FormProvider {...methods}>
-      <form
-        method="POST"
+      <Modal
+        title="New project"
+        description="Create a board and choose the columns tasks move through."
+        size="lg"
         onSubmit={methods.handleSubmit(createProject)}
-        className="flex flex-col rounded-lg h-5/6 w-11/12 md:w-2/3 lg:w-1/2 overflow-auto bg-slate-800 border-2 border-gray-500 text-slate-400 shadow-card"
-        data-testid="create-project-modal"
-        ref={ref as LegacyRef<HTMLFormElement>}
+        isDirty={isDirty}
+        busy={loadingProjects}
+        testId="create-project-modal"
+        footer={
+          <>
+            <ModalCancelButton />
+            <ModalPrimaryButton label="Create project" loading={loadingProjects} testId="confirm-create-project" />
+          </>
+        }
       >
-        <FormHeader text="Add Project" />
-        <TitleSection
-          id="create-project-title"
-          label="Title *"
-          message="Title must be between 1-40 characters."
-          form_type="create_project"
-        />
-        <DescSection id="create-project-description" form_type="create_project" />
-        <StatusField />
-        <SubmitButton id="confirm-create-project" text="Create" loading={loadingProjects} />
-      </form>
+        <div className="space-y-5">
+          <TitleSection
+            id="create-project-title"
+            label="Name"
+            placeholder="e.g. Website redesign"
+            message="Name must be between 1-40 characters."
+          />
+          <DescSection id="create-project-description" />
+          <StatusField />
+        </div>
+      </Modal>
     </FormProvider>
   );
 };

@@ -1,46 +1,51 @@
 import { FormProvider, useForm } from "react-hook-form";
-import useClickOutside from "@/hooks/useClickOutside";
-import { LegacyRef } from "react";
-import FormHeader from "../FormSections/FormHeader";
+import { format } from "date-fns";
+import { useActiveTask } from "@/store/tasks/task.selectors";
+import useTaskStore from "@/store/tasks/task.store";
+import { UpdateTaskInput } from "@/store/tasks/type";
+import Modal, { ModalCancelButton, ModalPrimaryButton } from "../Modal";
+import { useFormDirtyCheck } from "@/hooks/useModalGuards";
 import TitleSection from "../FormSections/TitleSection";
 import SubtaskField from "../FormSections/SubtaskField";
 import SelectStatusSection from "../FormSections/SelectStatusSection";
-import SubmitButton from "../FormElements/SubmitButton";
-import { useActiveTask } from "@/store/tasks/task.selectors";
-import { UpdateTaskInput } from "@/store/tasks/type";
-import useTaskStore from "@/store/tasks/task.store";
+
+const formatDate = (value?: string) => (value ? format(new Date(value), "d MMM yyyy, HH:mm") : "—");
 
 const UpdateTaskModal = () => {
   const activeTask = useActiveTask();
-  const ref = useClickOutside();
-  const updateTask = useTaskStore((state) => state.updateTask);
-  const loadingTasks = useTaskStore((state) => state.loadingTasks);
+  const updateTask = useTaskStore((s) => s.updateTask);
+  const loadingTasks = useTaskStore((s) => s.loadingTasks);
   const methods = useForm<UpdateTaskInput>({
     defaultValues: {
+      title: activeTask?.title ?? "",
+      statusID: activeTask?.statusID,
       subtasks: activeTask?.subtasks || [],
     },
   });
+  const isDirty = useFormDirtyCheck(methods);
 
   return (
     <FormProvider {...methods}>
-      <form
-        method="PUT"
+      <Modal
+        title="Edit task"
+        description={`Created ${formatDate(activeTask?.created_at)} · Updated ${formatDate(activeTask?.updated_at)}`}
         onSubmit={methods.handleSubmit(updateTask)}
-        className="flex flex-col rounded-lg h-5/6 w-11/12 md:w-2/3 lg:w-1/2 overflow-auto bg-slate-800 border-2 border-gray-500 text-slate-400 shadow-card"
-        data-testid="update-task-modal"
-        ref={ref as LegacyRef<HTMLFormElement>}
+        isDirty={isDirty}
+        busy={loadingTasks}
+        testId="update-task-modal"
+        footer={
+          <>
+            <ModalCancelButton />
+            <ModalPrimaryButton label="Save changes" loading={loadingTasks} testId="update-task-confirm" />
+          </>
+        }
       >
-        <FormHeader text="Edit Task" />
-        <TitleSection
-          id="update-task-title"
-          label="Title *"
-          message="Title must be between 1-40 characters."
-          form_type="update_task"
-        />
-        <SubtaskField form_type="update_task" />
-        <SelectStatusSection />
-        <SubmitButton id="update-task-confirm" text="Save" loading={loadingTasks} />
-      </form>
+        <div className="space-y-5">
+          <TitleSection id="update-task-title" label="Title" message="Title must be between 1-40 characters." />
+          <SelectStatusSection />
+          <SubtaskField form_type="update_task" />
+        </div>
+      </Modal>
     </FormProvider>
   );
 };

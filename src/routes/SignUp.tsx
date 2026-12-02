@@ -1,14 +1,15 @@
+import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate } from "react-router-dom";
-import { patterns } from "../utils/patterns";
-import Label from "@/components/Modals/FormElements/Label";
-import { EnvelopeClosedIcon, LockClosedIcon } from "@radix-ui/react-icons";
-import GoogleButton from "@/components/Auth/GoogleButton";
 import { LoaderCircle } from "lucide-react";
+import AuthCard, { AuthDivider } from "@/components/Auth/AuthCard";
+import GoogleButton from "@/components/Auth/GoogleButton";
+import Label from "@/components/Modals/FormElements/Label";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import useAuthStore from "@/store/auth/auth.store";
 import { LoginInputs } from "@/store/auth/type";
-import { useEffect } from "react";
+import { patterns } from "../utils/patterns";
 
 const SignUp = () => {
   const navigate = useNavigate();
@@ -32,92 +33,67 @@ const SignUp = () => {
       setSignedUp(false);
       navigate("/login");
     }
-  }, [signedUp]);
+  }, [signedUp, setSignedUp, navigate]);
 
   return (
-    <form
-      method="POST"
+    <AuthCard
+      title="Create your account"
+      subtitle="Start organizing your projects in minutes."
       onSubmit={handleSubmit(signup)}
-      className="w-11/12 mt-5 p-2 md:w-2/3 lg:w-1/3 md:p-6 gap-1 flex flex-col bg-neutral-300 drop-shadow-xl mx-auto text-zinc-800 opacity-75 rounded-sm overflow-y-auto overflow-x-hidden h-[calc(100%-72px)] max-h-fit"
-      data-testid="form-sign-up"
+      testId="form-sign-up"
+      footer={
+        <>
+          Already have an account?{" "}
+          <Link to="/login" className="font-medium text-primary hover:underline" data-testid="route-login-signup-form">
+            Log in
+          </Link>
+        </>
+      }
     >
-      <h1 className="text-2xl md:text-3xl text-center font-extrabold tracking-wider mb-2">Sign up</h1>
-      <section className="mb-2">
+      <div>
         <Label forElement="signup-email" text="Email" />
-        <div className="relative">
-          <EnvelopeClosedIcon className="w-5 h-5 text-gray-600 absolute left-1 top-1 md:top-3" />
-          <input
-            id="signup-email"
-            className="pb-1 pt-0 pe-0 ps-8 md:py-3 md:ps-10 text-sm md:text-base w-full border-t-0 border-x-0 bg-transparent focus:border-x-0 focus:border-t-0 focus:outline-none focus:shadow-none focus:ring-transparent"
-            type="email"
-            placeholder="Email"
-            {...register("email", { required: true, pattern: patterns.email })}
-          />
-        </div>
-        {errors.email && <span className="text-sm md:text-base text-red-600">Invalid email</span>}
-      </section>
-      {/* <section className="mb-2">
-        <Label forElement="signup-username" text="Username" />
-        <div className="relative">
-          <AvatarIcon className="w-5 h-5 text-gray-600 absolute left-1 top-1 md:top-3" />
-          <input
-            id="signup-username"
-            className="pb-1 pt-0 pe-0 ps-8 md:py-3 md:ps-10 text-sm md:text-base w-full border-t-0 border-x-0 bg-transparent focus:border-x-0 focus:border-t-0 focus:outline-none focus:shadow-none focus:ring-transparent"
-            type="text"
-            placeholder="Username"
-            {...register("username", { required: true, minLength: 3, maxLength: 48 })}
-          />
-        </div>
-        {errors.username && (
-          <>
-            <p className="text-sm md:text-base text-red-600">Invalid username</p>
-            <p className="text-sm md:text-base">Username must be between 3-48 characters long</p>
-          </>
-        )}
-       </section> */}
-      <section className="mb-2">
+        <Input
+          id="signup-email"
+          type="email"
+          autoComplete="email"
+          placeholder="you@example.com"
+          aria-invalid={!!errors.email}
+          {...register("email", { required: true, pattern: patterns.email })}
+        />
+        {errors.email && <p className="mt-1 text-sm text-destructive">Enter a valid email address.</p>}
+      </div>
+      <div>
         <Label forElement="signup-password" text="Password" />
-        <div className="relative">
-          <LockClosedIcon className="w-5 h-5 text-gray-600 absolute left-1 top-1 md:top-3" />
-          <input
-            id="signup-password"
-            className="pb-1 pt-0 pe-0 ps-8 md:py-3 md:ps-10 text-sm md:text-base w-full border-t-0 border-x-0 bg-transparent focus:border-x-0 focus:border-t-0 focus:outline-none focus:shadow-none focus:ring-transparent"
-            type="password"
-            placeholder="Create a password"
-            {...register("password", { required: true, pattern: patterns.password })}
-          />
-        </div>
-        {errors.password && (
-          <>
-            <p className="text-sm md:text-base text-red-600">
-              Password must include at least one lowercase, uppercase, digit and other character
-            </p>
-            <p className="text-sm md:text-base">Password must be at least 8 characters long</p>
-          </>
-        )}
-      </section>
-      <Button
-        type="submit"
-        className="p-6 text-lg tracking-wider w-11/12 mx-auto rounded-full bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 transition-all duration-300 hover:opacity-100 hover:drop-shadow-xl"
-        disabled={loading}
-      >
-        {loading && <LoaderCircle className="animate-spin" />}
-        SIGN UP
-      </Button>
+        <Input
+          id="signup-password"
+          type="password"
+          autoComplete="new-password"
+          placeholder="At least 8 characters"
+          aria-invalid={!!errors.password}
+          {...register("password", { required: true, pattern: patterns.password })}
+        />
+        <p className={`mt-1 text-sm ${errors.password ? "text-destructive" : "text-muted-foreground"}`}>
+          Use 8+ characters with upper and lowercase letters, a number and a symbol.
+        </p>
+      </div>
+
       {authError && (
-        <p className="text-sm md:text-base text-center text-red-600 mt-2" role="alert" data-testid="auth-error">
+        <p
+          className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-base text-red-300"
+          role="alert"
+          data-testid="auth-error"
+        >
           {authError}
         </p>
       )}
+
+      <Button type="submit" className="w-full" disabled={loading}>
+        {loading && <LoaderCircle className="animate-spin" />}
+        Create account
+      </Button>
+      <AuthDivider />
       <GoogleButton text="signup_with" />
-      <Link
-        to="/login"
-        className="hover:underline text-sm md:text-base mt-3 text-center text-gray-950 font-medium"
-        data-testid="route-login-signup-form"
-      >
-        Already have an account? Log in.
-      </Link>
-    </form>
+    </AuthCard>
   );
 };
 

@@ -39,8 +39,11 @@ const runRefreshOnce = (refresh: () => Promise<boolean>): Promise<boolean> =>
     ? navigator.locks.request("kanban-refresh-token", refresh)
     : refresh();
 
-const errorMessage = (err: unknown, fallback: string) =>
-  err instanceof Error && err.message ? err.message : fallback;
+const errorMessage = (err: unknown, fallback: string) => {
+  // fetch() rejects with a TypeError when the server can't be reached.
+  if (err instanceof TypeError) return "Can't reach the server. Check your connection and try again.";
+  return err instanceof Error && err.message ? err.message : fallback;
+};
 
 const useAuthStore = create<AuthState>((set, get) => ({
   accessToken: null,

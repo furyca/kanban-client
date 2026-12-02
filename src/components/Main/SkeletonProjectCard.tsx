@@ -1,21 +1,13 @@
-const SkeletonProjectCard = () => {
-  return (
-    <div className="w-full max-w-sm rounded-md border border-gray-500 mt-2 p-4 h-36">
-      <div className="flex animate-pulse space-x-4">
-        <div className="size-14 rounded-full bg-gray-500" />
-        <div className="flex-1 space-y-6 py-1">
-          <div className="h-4 rounded bg-gray-500" />
-          <div className="space-y-3">
-            <div className="grid grid-cols-3 gap-4">
-              <div className="col-span-2 h-4 rounded bg-gray-500" />
-              <div className="col-span-1 h-4 rounded bg-gray-500" />
-            </div>
-            <div className="h-4 rounded bg-gray-500" />
-          </div>
-        </div>
+const SkeletonProjectCard = () => (
+  <>
+    {[0, 1, 2].map((i) => (
+      <div key={i} className="h-40 animate-pulse rounded-xl border border-border/60 bg-card/60 p-5">
+        <div className="h-4 w-1/2 rounded bg-white/10" />
+        <div className="mt-3 h-3 w-5/6 rounded bg-white/10" />
+        <div className="mt-2 h-3 w-2/3 rounded bg-white/10" />
       </div>
-    </div>
-  );
-};
+    ))}
+  </>
+);
 
 export default SkeletonProjectCard;

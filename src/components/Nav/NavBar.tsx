@@ -1,37 +1,31 @@
-import useAuthStore from "@/store/auth/auth.store";
 import { Link } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import useAuthStore from "@/store/auth/auth.store";
 
 const NavBar = () => {
-  const { accessToken } = useAuthStore();
+  const accessToken = useAuthStore((s) => s.accessToken);
 
   return (
-    <nav className="flex justify-between items-center p-3 bg-zinc-900/50 border-b border-zinc-700 h-12">
-      <div className="flex gap-8 items-center">
-        <Link to="/">
-          <img src="/logo.png" alt="logo" className="h-8 w-20 rounded-sm" title="Home" />
-        </Link>
-        {/* {user && <span className="hidden sm:block text-sm font-bold text-slate-300">{user.username}</span>} */}
-      </div>
+    <nav className="flex h-12 shrink-0 items-center justify-between border-b border-white/[0.06] bg-black/20 px-4">
+      <Link to="/" className="flex items-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60">
+        <img src="/logo.png" alt="Kanban" className="h-7 w-auto" title="Home" />
+      </Link>
       {accessToken ? (
-        <Link to="/dashboard" className="hover:underline underline-offset-2 text-base font-bold">
-          Dashboard
-        </Link>
+        <Button asChild variant="ghost" size="sm">
+          <Link to="/dashboard">Dashboard</Link>
+        </Button>
       ) : (
-        <div>
-          <Link
-            to="/login"
-            className="me-2 hover:underline underline-offset-2 text-base font-bold"
-            data-testid="route-log-in"
-          >
-            Log in
-          </Link>
-          <Link
-            to="/signup"
-            className="hover:underline underline-offset-2 text-base font-bold"
-            data-testid="route-sign-up"
-          >
-            Sign up
-          </Link>
+        <div className="flex items-center gap-1">
+          <Button asChild variant="ghost" size="sm">
+            <Link to="/login" data-testid="route-log-in">
+              Log in
+            </Link>
+          </Button>
+          <Button asChild size="sm">
+            <Link to="/signup" data-testid="route-sign-up">
+              Sign up
+            </Link>
+          </Button>
         </div>
       )}
     </nav>

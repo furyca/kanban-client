@@ -3,8 +3,6 @@ import DeleteTaskModal from "./TaskModals/DeleteTaskModal";
 import CreateTaskModal from "./TaskModals/CreateTaskModal";
 import UpdateTaskModal from "./TaskModals/UpdateTaskModal";
 import LogOutModal from "./LogOutModal";
-import { createPortal } from "react-dom";
-import ModalContainer from "./ModalContainer";
 import DeleteProjectModal from "./ProjectModals/DeleteProjectModal";
 import CreateProjectModal from "./ProjectModals/CreateProjectModal";
 import UpdateProjectModal from "./ProjectModals/UpdateProjectModal";
@@ -28,7 +26,8 @@ export const modalLookup: Lookup = {
 const ModalRenderer = () => {
   const { modal } = useModalStore();
 
-  return modalLookup[modal] && createPortal(<ModalContainer children={modalLookup[modal]} />, document.body);
+  // Each modal renders its own Radix dialog (portal, overlay, focus trap).
+  return modalLookup[modal];
 };
 
 export default ModalRenderer;
