@@ -11,6 +11,8 @@ interface AuthState {
   isAuthChecked: boolean;
   signedUp: boolean;
   setSignedUp: (value: boolean) => void;
+  authError: string | null;
+  clearAuthError: () => void;
 
   loadingAuth: boolean;
 
@@ -23,6 +25,9 @@ interface AuthState {
   checkAuth: () => Promise<void>;
 }
 
+const errorMessage = (err: unknown, fallback: string) =>
+  err instanceof Error && err.message ? err.message : fallback;
+
 const useAuthStore = create<AuthState>((set, get) => ({
   accessToken: null,
   user: null,
@@ -30,96 +35,96 @@ const useAuthStore = create<AuthState>((set, get) => ({
   isAuthChecked: false,
   signedUp: false,
   setSignedUp: (value: boolean) => set({ signedUp: value }),
+  authError: null,
+  clearAuthError: () => set({ authError: null }),
 
   loadingAuth: false,
 
   login: async (data) => {
-    set({ loadingAuth: true });
-    const response = await apiFetch(
-      "/login",
-      {
-        method: "POST",
-        body: JSON.stringify(data),
-      },
-      false,
-    );
+    set({ loadingAuth: true, authError: null });
+    try {
+      const response = await apiFetch(
+        "/login",
+        {
+          method: "POST",
+          body: JSON.stringify(data),
+        },
+        false,
+      );
 
-    if (!response) {
+      set({
+        accessToken: response.accessToken,
+        user: response.user,
+        isAuthenticated: true,
+      });
+    } catch (err) {
+      set({ authError: errorMessage(err, "Login failed.") });
+    } finally {
       set({ loadingAuth: false });
-      return;
     }
-
-    set({
-      accessToken: response.accessToken,
-      user: response.user,
-      isAuthenticated: true,
-      loadingAuth: false,
-    });
   },
 
   googleLogin: async (token) => {
-    set({ loadingAuth: true });
-    const response = await apiFetch(
-      "/googleAuth",
-      {
-        method: "POST",
-        body: JSON.stringify({ token: token.credential }),
-      },
-      false,
-    );
+    set({ loadingAuth: true, authError: null });
+    try {
+      const response = await apiFetch(
+        "/googleAuth",
+        {
+          method: "POST",
+          body: JSON.stringify({ token: token.credential }),
+        },
+        false,
+      );
 
-    if (!response) {
+      set({
+        accessToken: response.accessToken,
+        user: response.user,
+        isAuthenticated: true,
+      });
+    } catch (err) {
+      set({ authError: errorMessage(err, "Google sign-in failed.") });
+    } finally {
       set({ loadingAuth: false });
-      return;
     }
-    set({
-      accessToken: response.accessToken,
-      user: response.user,
-      isAuthenticated: true,
-      loadingAuth: false,
-    });
   },
 
   signup: async (data) => {
-    set({ loadingAuth: true });
-    const response = await apiFetch(
-      "/signup",
-      {
-        method: "POST",
-        body: JSON.stringify(data),
-      },
-      false,
-    );
+    set({ loadingAuth: true, authError: null });
+    try {
+      await apiFetch(
+        "/signup",
+        {
+          method: "POST",
+          body: JSON.stringify(data),
+        },
+        false,
+      );
 
-    if (!response) {
+      set({ signedUp: true });
+    } catch (err) {
+      set({ authError: errorMessage(err, "Sign up failed.") });
+    } finally {
       set({ loadingAuth: false });
-      return;
     }
-
-    set({ loadingAuth: false, signedUp: true });
-
-    // set({
-    //   accessToken: response.accessToken,
-    //   user: response.user,
-    //   isAuthenticated: true,
-    //   loadingAuth: false,
-    // });
   },
 
   logout: async () => {
     set({ loadingAuth: true });
 
-    await apiFetch("/logout", {
-      method: "POST",
-      credentials: "include",
-    });
-
-    set({
-      accessToken: null,
-      user: null,
-      isAuthenticated: false,
-      loadingAuth: false,
-    });
+    try {
+      // /logout is a public route: it only needs the refresh-token cookie.
+      await apiFetch("/logout", { method: "POST" }, false);
+    } catch (err) {
+      console.error("Logout request failed:", err);
+    } finally {
+      // Always clear the local session, even if the request failed.
+      set({
+        accessToken: null,
+        user: null,
+        isAuthenticated: false,
+        loadingAuth: false,
+      });
+    }
   },
 
   refreshAccessToken: async () => {

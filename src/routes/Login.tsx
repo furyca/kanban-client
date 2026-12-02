@@ -7,11 +7,17 @@ import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import useAuthStore from "@/store/auth/auth.store";
 import { LoginInputs } from "@/store/auth/type";
+import { useEffect } from "react";
 
 const Login = () => {
   const {register, handleSubmit, formState: { errors }} = useForm<LoginInputs>();
   const login = useAuthStore((state) => state.login);
   const loadingAuth = useAuthStore((state) => state.loadingAuth);
+  const authError = useAuthStore((state) => state.authError);
+  const clearAuthError = useAuthStore((state) => state.clearAuthError);
+
+  // Don't show an error from a previous page/attempt when the form is opened.
+  useEffect(() => clearAuthError, [clearAuthError]);
 
   return (
     <form
@@ -64,6 +70,11 @@ const Login = () => {
         {loadingAuth && <LoaderCircle className="animate-spin" />}
         LOGIN
       </Button>
+      {authError && (
+        <p className="text-sm md:text-base text-center text-red-600 mt-2" role="alert" data-testid="auth-error">
+          {authError}
+        </p>
+      )}
       <GoogleButton text="signin_with" />
       <Link
         to="/signup"

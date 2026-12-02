@@ -18,7 +18,7 @@ interface Implementation {
   addProject: (project: CreateProjectInput) => Promise<{ project: ProjectProps }>;
   updateProject: (project: APIProjectInput) => Promise<{ project: ProjectProps }>;
   deleteProject: (id: string) => Promise<Response>;
-  addStatus: (data: CreateStatusInput) => Promise<{ statuses: StatusProps[] }>;
+  addStatus: (data: CreateStatusInput, projectId: string) => Promise<{ statuses: StatusProps[] }>;
   deleteStatus: (data: string, projectId: string) => Promise<Response>;
 }
 
@@ -46,10 +46,10 @@ interface ProjectState {
 
 const apiImpl: Implementation = {
   implementation: "api",
-  getAll: async (userID: string) => {
+  // The server reads the user from the access token, so no user id is sent.
+  getAll: async () => {
     return await apiFetch("/read_projects", {
       method: "POST",
-      body: JSON.stringify({ user_id: userID }),
     });
   },
   addProject: async (data: CreateProjectInput) => {
@@ -70,10 +70,10 @@ const apiImpl: Implementation = {
       body: JSON.stringify({ id }),
     });
   },
-  addStatus: async (data: CreateStatusInput) => {
+  addStatus: async (data: CreateStatusInput, projectId: string) => {
     return await apiFetch("/add_status", {
       method: "POST",
-      body: JSON.stringify(data),
+      body: JSON.stringify({ ...data, project_id: projectId }),
     });
   },
   deleteStatus: async (id: string, projectId: string) => {
@@ -121,9 +121,8 @@ const localImpl: Implementation = {
 
     return {} as Response;
   },
-  addStatus: async (data: CreateStatusInput) => {
+  addStatus: async (data: CreateStatusInput, projectId: string) => {
     const projects: ProjectProps[] = JSON.parse(localStorage.getItem("projects") || "[]");
-    const projectId = useModalStore.getState().currentProjectId;
     const projectIndex = projects.findIndex((p) => p.id === projectId);
     if (projectIndex !== -1) {
       const newStatuses = data.statuses;
@@ -249,7 +248,7 @@ const useProjectStore = create<ProjectState>()((set, get) => ({
     if (!projectId) return;
     set({ loadingProjects: true });
 
-    const response = await impl.addStatus(data);
+    const response = await impl.addStatus(data, projectId);
 
     if (response) {
       const newStatuses = response.statuses;

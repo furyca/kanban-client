@@ -16,11 +16,16 @@ const SignUp = () => {
   const signup = useAuthStore((state) => state.signup);
   const signedUp = useAuthStore((state) => state.signedUp);
   const setSignedUp = useAuthStore((state) => state.setSignedUp);
+  const authError = useAuthStore((state) => state.authError);
+  const clearAuthError = useAuthStore((state) => state.clearAuthError);
   const {
     register,
     handleSubmit,
     formState: { errors },
   } = useForm<LoginInputs>();
+
+  // Don't show an error from a previous page/attempt when the form is opened.
+  useEffect(() => clearAuthError, [clearAuthError]);
 
   useEffect(() => {
     if (signedUp) {
@@ -99,6 +104,11 @@ const SignUp = () => {
         {loading && <LoaderCircle className="animate-spin" />}
         SIGN UP
       </Button>
+      {authError && (
+        <p className="text-sm md:text-base text-center text-red-600 mt-2" role="alert" data-testid="auth-error">
+          {authError}
+        </p>
+      )}
       <GoogleButton text="signup_with" />
       <Link
         to="/login"
