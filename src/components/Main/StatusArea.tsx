@@ -1,14 +1,17 @@
 import {
   DndContext,
   DragEndEvent,
-  DragMoveEvent,
+  DragOverlay,
   DragStartEvent,
   PointerSensor,
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
 import { MouseEvent, useCallback, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Columns3, Plus } from "lucide-react";
 import TaskContainer from "./TaskContainer";
+import { TaskCard } from "./Task";
 import { debounce } from "@/utils/debounce";
 import { Button } from "../ui/button";
 import useModalStore from "@/store/modal/modal.store";
@@ -19,18 +22,19 @@ import { useGrabbedTask } from "@/store/tasks/task.selectors";
 import { TaskProps } from "@/store/tasks/type";
 import useProjectStore from "@/store/projects/project.store";
 
+const isDesktop = () => window.innerWidth > 768;
+
 const StatusArea = () => {
   const containerRef = useRef<HTMLDivElement>(null);
   const pendingTaskUpdatesRef = useRef<Record<string, string>>({});
-  const [isDragging, setIsDragging] = useState(false);
+  const rollbackSnapshotRef = useRef<TaskProps[] | null>(null);
+  const [isPanning, setIsPanning] = useState(false);
   const [startX, setStartX] = useState(0);
   const [scrollLeft, setScrollLeft] = useState(0);
-  const [isTaskDragging, setIsTaskDragging] = useState(false);
   const [lockUI, setLockUI] = useState(false);
   const selectedProject = useSelectedProject();
   const setModal = useModalStore((s) => s.setModal);
   const setCurrentProjectID = useModalStore((s) => s.setCurrentProjectId);
-  const selectedProjectID = useProjectStore((s) => s.selectedProjectID);
   const grabbedTaskID = useTaskStore((s) => s.grabbedTaskID);
   const setGrabbedTaskID = useTaskStore((s) => s.setGrabbedTaskID);
   const grabbedTask = useGrabbedTask();
@@ -38,50 +42,33 @@ const StatusArea = () => {
   const projectTasks = useTaskStore((s) => s.projectTasks);
   const setAllTasks = useTaskStore((s) => s.setAllTasks);
   const allTasks = useTaskStore((s) => s.allTasks);
-  const rollbackSnapshotRef = useRef<TaskProps[] | null>(null);
   const impl = useProjectStore((s) => s.impl);
   const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: { distance: 1 },
-    }),
+    // A few pixels of movement are required before a drag starts, so that
+    // clicks on a card (open editor) and its buttons still work.
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
   );
 
-  /* ---------------- side scroll during drag ---------------- */
-
-  const SCROLL_SPEED = 10;
-
-  const handleDragMove = (event: DragMoveEvent) => {
-    if (!isTaskDragging || !containerRef.current) return;
-
-    const { left, right } = containerRef.current.getBoundingClientRect();
-    const edgeThreshold = 50;
-
-    if (event.delta.x < left + edgeThreshold) {
-      containerRef.current.scrollLeft -= SCROLL_SPEED;
-    } else if (event.delta.x > right - edgeThreshold) {
-      containerRef.current.scrollLeft += SCROLL_SPEED;
-    }
-  };
-
-  /* ---------------- grab & scroll ---------------- */
+  /* ---------------- pan the board by dragging the background ---------------- */
 
   const handleMouseDown = (e: MouseEvent<HTMLDivElement>) => {
-    if (isTaskDragging || !containerRef.current) return;
-    setIsDragging(true);
+    // Only when grabbing the empty board, not a card, button or column content.
+    if (e.target !== e.currentTarget || !containerRef.current) return;
+    setIsPanning(true);
     setStartX(e.pageX);
     setScrollLeft(containerRef.current.scrollLeft);
   };
 
   const handleMouseMove = (e: MouseEvent<HTMLDivElement>) => {
-    if (!isDragging || grabbedTaskID || !containerRef.current) return;
-    const walk = e.pageX - startX;
-    containerRef.current.scrollLeft = scrollLeft - walk;
+    if (!isPanning || grabbedTaskID || !containerRef.current) return;
+    containerRef.current.scrollLeft = scrollLeft - (e.pageX - startX);
   };
 
-  const stopDragging = () => setIsDragging(false);
+  const stopPanning = () => setIsPanning(false);
 
   /* ---------------- debounced submit ---------------- */
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   const debouncedSubmit = useCallback(
     debounce(async () => {
       const updates = { ...pendingTaskUpdatesRef.current };
@@ -93,8 +80,6 @@ const StatusArea = () => {
       try {
         await apiFetch("/bulk_update_tasks", {
           method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
           body: JSON.stringify({
             updates,
             project_id: selectedProject.id,
@@ -114,86 +99,112 @@ const StatusArea = () => {
 
   const handleDragStart = (event: DragStartEvent) => {
     if (lockUI) return;
-    setIsTaskDragging(true);
     setGrabbedTaskID(event.active.id as string);
   };
 
+  const handleDragCancel = () => setGrabbedTaskID(null);
+
   const handleDragEnd = (event: DragEndEvent) => {
+    const taskId = event.active.id as string;
+    const newStatusId = event.over?.data.current?.statusID as string | undefined;
+    const task = projectTasks.find((t) => t.id === taskId);
+    setGrabbedTaskID(null);
+
+    if (lockUI || !task || !newStatusId || newStatusId === task.statusID || !selectedProject) return;
+
     if (!rollbackSnapshotRef.current) {
       rollbackSnapshotRef.current = structuredClone(projectTasks);
     }
 
-    setIsTaskDragging(false);
-    if (lockUI) return;
-
-    const { over } = event;
-    if (!over) {
-      setGrabbedTaskID(null);
-      return;
-    }
-
-    const newStatusId = over.data.current?.statusID;
-
-    if (!grabbedTaskID || newStatusId === grabbedTask?.statusID) {
-      setGrabbedTaskID(null);
-      return;
-    }
-
     // optimistic update
-    if (grabbedTask && newStatusId) {
-      const updatedTasks = projectTasks.map((task) =>
-        task.id === grabbedTaskID ? { ...task, statusID: newStatusId } : task,
-      );
-      setProjectTasks(updatedTasks);
-      setAllTasks({
-        ...allTasks,
-        [selectedProject!.id]: updatedTasks,
-      });
-      if (impl.implementation === "local") {
-        localStorage.setItem("tasks", JSON.stringify(updatedTasks));
+    const updatedTasks = projectTasks.map((t) => (t.id === taskId ? { ...t, statusID: newStatusId } : t));
+    setProjectTasks(updatedTasks);
+    setAllTasks({ ...allTasks, [selectedProject.id]: updatedTasks });
+
+    if (impl.implementation === "local") {
+      // Update only the moved task; localStorage also holds other projects' tasks.
+      try {
+        const stored: TaskProps[] = JSON.parse(localStorage.getItem("tasks") || "[]");
+        localStorage.setItem(
+          "tasks",
+          JSON.stringify(stored.map((t) => (t.id === taskId ? { ...t, statusID: newStatusId } : t))),
+        );
+      } catch (err) {
+        console.error("Could not save task move:", err);
       }
+      rollbackSnapshotRef.current = null;
+      return;
     }
 
-    pendingTaskUpdatesRef.current[grabbedTaskID] = newStatusId;
-
-    setGrabbedTaskID(null);
-    if (impl.implementation === "api") {
-      debouncedSubmit();
-    }
+    pendingTaskUpdatesRef.current[taskId] = newStatusId;
+    debouncedSubmit();
   };
 
   const openAddStatusModal = () => {
-    setCurrentProjectID(selectedProjectID);
+    setCurrentProjectID(selectedProject?.id ?? null);
     setModal("add_status");
   };
+
+  const desktop = isDesktop();
 
   return (
     <DndContext
       sensors={sensors}
-      onDragStart={window.innerWidth > 768 ? handleDragStart : undefined}
-      onDragEnd={window.innerWidth > 768 ? handleDragEnd : undefined}
-      onDragMove={window.innerWidth > 768 ? handleDragMove : undefined}
+      onDragStart={desktop ? handleDragStart : undefined}
+      onDragEnd={desktop ? handleDragEnd : undefined}
+      onDragCancel={desktop ? handleDragCancel : undefined}
     >
       <div
         ref={containerRef}
-        className="flex flex-row absolute left-0 right-0 overflow-y-hidden gap-1 overflow-x-auto p-1 h-[calc(100%-12px)] select-none"
-        onMouseDown={window.innerWidth > 768 ? handleMouseDown : undefined}
-        onMouseMove={window.innerWidth > 768 ? handleMouseMove : undefined}
-        onMouseUp={window.innerWidth > 768 ? stopDragging : undefined}
-        onMouseLeave={window.innerWidth > 768 ? stopDragging : undefined}
-        onTouchEnd={stopDragging}
+        className={`absolute inset-0 flex items-start gap-3 overflow-x-auto overflow-y-hidden p-4 ${
+          isPanning ? "cursor-grabbing select-none" : ""
+        }`}
+        onMouseDown={desktop ? handleMouseDown : undefined}
+        onMouseMove={desktop ? handleMouseMove : undefined}
+        onMouseUp={desktop ? stopPanning : undefined}
+        onMouseLeave={desktop ? stopPanning : undefined}
       >
         {selectedProject?.statuses?.length ? (
-          selectedProject.statuses.map((status) => <TaskContainer key={status.id} text={status.text} id={status.id} />)
+          <>
+            {selectedProject.statuses.map((status) => (
+              <TaskContainer key={status.id} text={status.text} id={status.id} />
+            ))}
+            <button
+              type="button"
+              onClick={openAddStatusModal}
+              className="flex h-11 w-72 shrink-0 items-center gap-2 rounded-xl border border-dashed border-white/10 px-3 text-base text-muted-foreground transition hover:border-ring/40 hover:bg-white/[0.03] hover:text-foreground"
+              data-testid="open-add-status-modal"
+            >
+              <Plus className="h-4 w-4" />
+              Add column
+            </button>
+          </>
         ) : (
-          <div className="flex flex-col items-center w-full gap-y-4 mt-4">
-            <p className="font-bold">There are no status yet</p>
-            <Button variant="secondary" onClick={openAddStatusModal}>
-              Add status
+          <div className="mx-auto mt-16 flex max-w-sm flex-col items-center text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/15 text-primary">
+              <Columns3 className="h-6 w-6" />
+            </div>
+            <p className="mt-4 text-lg font-semibold">No columns yet</p>
+            <p className="mt-1 text-base text-muted-foreground">
+              Add columns like “To do” and “Done” to start organizing tasks.
+            </p>
+            <Button className="mt-5" onClick={openAddStatusModal}>
+              <Plus />
+              Add columns
             </Button>
           </div>
         )}
       </div>
+
+      {/* One overlay for the whole board, portalled to <body> so it is never
+          clipped by a scrolling column. It renders a copy of the dragged card. */}
+      {createPortal(
+        <DragOverlay dropAnimation={{ duration: 180, easing: "cubic-bezier(0.2, 0, 0, 1)" }}>
+          {/* DragOverlay sizes itself to the original card. */}
+          {grabbedTask ? <TaskCard task={grabbedTask} overlay /> : null}
+        </DragOverlay>,
+        document.body,
+      )}
     </DndContext>
   );
 };

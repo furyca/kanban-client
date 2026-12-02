@@ -1,46 +1,49 @@
 import { FormProvider, useForm } from "react-hook-form";
-import useClickOutside from "@/hooks/useClickOutside";
-import { LegacyRef } from "react";
-import FormHeader from "../FormSections/FormHeader";
+import { useModalProject } from "@/store/projects/project.selectors";
+import useProjectStore from "@/store/projects/project.store";
+import { UpdateProjectInput } from "@/store/projects/type";
+import Modal, { ModalCancelButton, ModalPrimaryButton } from "../Modal";
+import { useFormDirtyCheck } from "@/hooks/useModalGuards";
 import TitleSection from "../FormSections/TitleSection";
-import SubmitButton from "../FormElements/SubmitButton";
 import DescSection from "../FormSections/DescSection";
 import StatusField from "../FormSections/StatusField";
-import { useSelectedProject } from "@/store/projects/project.selectors";
-import { UpdateProjectInput } from "@/store/projects/type";
-import useProjectStore from "@/store/projects/project.store";
 
 const UpdateProjectModal = () => {
-  const selectedProject = useSelectedProject();
-  const ref = useClickOutside();
-  const { updateProject, loadingProjects } = useProjectStore();
+  const project = useModalProject();
+  const updateProject = useProjectStore((s) => s.updateProject);
+  const loadingProjects = useProjectStore((s) => s.loadingProjects);
   const methods = useForm<UpdateProjectInput>({
     defaultValues: {
-      description: selectedProject?.description,
-      statuses: selectedProject?.statuses,
+      title: project?.title ?? "",
+      description: project?.description ?? "",
+      statuses: project?.statuses ?? [],
     },
   });
-  
+  const isDirty = useFormDirtyCheck(methods);
+
   return (
     <FormProvider {...methods}>
-      <form
-        method="PUT"
+      <Modal
+        title="Edit project"
+        description="Removing a column also removes the tasks in it."
+        size="lg"
         onSubmit={methods.handleSubmit(updateProject)}
-        className="flex flex-col rounded-lg h-5/6 w-11/12 md:w-2/3 lg:w-1/2 overflow-auto bg-slate-800 border-2 border-gray-500 text-slate-400 shadow-card"
-        data-testid="update-project-modal"
-        ref={ref as LegacyRef<HTMLFormElement>}
+        isDirty={isDirty}
+        busy={loadingProjects}
+        testId="update-project-modal"
+        footer={
+          <>
+            <ModalCancelButton />
+            <ModalPrimaryButton label="Save changes" loading={loadingProjects} testId="update-project-confirm" />
+          </>
+        }
       >
-        <FormHeader text="Edit Project" />
-        <TitleSection
-          id="update-project-title"
-          label="Title *"
-          message="Title must be between 1-40 characters."
-          form_type="update_project"
-        />
-        <DescSection id="update-project-description" form_type="update_project" />
-        <StatusField />
-        <SubmitButton id="update-project-confirm" text="Save" loading={loadingProjects} />
-      </form>
+        <div className="space-y-5">
+          <TitleSection id="update-project-title" label="Name" message="Name must be between 1-40 characters." />
+          <DescSection id="update-project-description" />
+          <StatusField />
+        </div>
+      </Modal>
     </FormProvider>
   );
 };

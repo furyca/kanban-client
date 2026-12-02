@@ -1,81 +1,67 @@
-import useClickOutside from "@/hooks/useClickOutside";
-import useModalStore from "@/store/modal/modal.store";
-import { LegacyRef } from "react";
-import CloseButton from "../FormElements/CloseButton";
-import { LoaderCircle } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { CheckCircle2, Circle, Trash2 } from "lucide-react";
 import { useModalTaskId } from "@/store/modal/modal.selectors";
 import useTaskStore from "@/store/tasks/task.store";
 import { useActiveTask } from "@/store/tasks/task.selectors";
+import Modal, { ModalCancelButton, ModalIcon, ModalPrimaryButton } from "../Modal";
 
 const DeleteTaskModal = () => {
-  const ref = useClickOutside();
   const currentTaskId = useModalTaskId();
-  const clearContext = useModalStore((s) => s.clearContext);
   const activeTask = useActiveTask();
   const loadingTasks = useTaskStore((s) => s.loadingTasks);
-  const deleteTask = useTaskStore((s) => s.deleteTask);  
+  const deleteTask = useTaskStore((s) => s.deleteTask);
+  const subtasks = activeTask?.subtasks ?? [];
 
-  const handleYesClick = async () => {
-    deleteTask(currentTaskId!);
-  };
-
-  const handleNoClick = () => {
-    clearContext();
-  };
   return (
-    <div
-      className="flex flex-col text-center rounded-lg h-3/4 w-11/12 md:w-2/3 lg:w-1/2 2xl:w-2/5 bg-[#191735] border text-slate-200 py-4 shadow-card"
-      data-testid="delete-task-modal"
-      ref={ref as LegacyRef<HTMLDivElement>}
+    <Modal
+      title="Delete task?"
+      description={
+        <>
+          <span className="font-medium text-foreground">{activeTask?.title}</span>
+          {subtasks.length > 0
+            ? ` and its ${subtasks.length} ${subtasks.length === 1 ? "subtask" : "subtasks"} will be permanently deleted.`
+            : " will be permanently deleted."}
+        </>
+      }
+      icon={
+        <ModalIcon>
+          <Trash2 />
+        </ModalIcon>
+      }
+      size="sm"
+      busy={loadingTasks}
+      testId="delete-task-modal"
+      footer={
+        <>
+          <ModalCancelButton />
+          <ModalPrimaryButton
+            label="Delete task"
+            destructive
+            loading={loadingTasks}
+            onClick={() => deleteTask(currentTaskId!)}
+            testId="delete-task-confirm"
+          />
+        </>
+      }
     >
-      <section className="md:p-8 p-3 relative">
-        <h2 className="md:text-2xl text-base block font-bold">Delete '{activeTask?.title}' task?</h2>
-        <CloseButton />
-      </section>
-      <div className="overflow-auto flex flex-grow flex-col">
-        {activeTask?.subtasks?.length === 0 ? (
-          <>
-            <h4>This task has no subtasks</h4>
-          </>
-        ) : (
-          <>
-            <h4 className="md:text-base md:mb-4 text-sm mb-2 italic tracking-wider sticky top-0 bg-[#191735] p-2 underline underline-offset-2">
-              Following subtasks wil be deleted as well!
-            </h4>
-            <div className="text-start text-base flex flex-col flex-grow p-2 px-4">
-              {activeTask?.subtasks?.map((subtask, index) => (
-                <p
-                  key={index}
-                  className={`mb-1 border-b border-slate-500/50 p-1 ${subtask.completed ? "line-through" : ""}`}
-                  data-testid="subtask-text"
-                >
-                  - {subtask.text}
-                </p>
-              ))}
-            </div>
-          </>
-        )}
-      </div>
-      <div className="flex justify-between mt-auto border-t border-gray-600 pt-4 px-4">
-        <Button
-          className="h-12 bg-zinc-700 hover:bg-zinc-800 text-[16px] px-4"
-          onClick={handleNoClick}
-          disabled={loadingTasks}
-        >
-          No, Cancel
-        </Button>
-        <Button
-          className="bg-red-600 h-12 hover:bg-red-800 text-[16px] px-4"
-          onClick={handleYesClick}
-          data-testid="delete-task-confirm"
-          disabled={loadingTasks}
-        >
-          {loadingTasks && <LoaderCircle className="animate-spin" />}
-          Yes, Delete
-        </Button>
-      </div>
-    </div>
+      {subtasks.length > 0 && (
+        <ul className="max-h-48 space-y-1 overflow-y-auto rounded-md border border-border bg-background/40 p-2">
+          {subtasks.map((subtask) => (
+            <li
+              key={subtask.id}
+              className="flex items-center gap-2 rounded px-1.5 py-1 text-base text-muted-foreground"
+              data-testid="subtask-text"
+            >
+              {subtask.completed ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+              ) : (
+                <Circle className="h-4 w-4 shrink-0" />
+              )}
+              <span className={subtask.completed ? "line-through" : ""}>{subtask.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Modal>
   );
 };
 

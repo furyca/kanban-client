@@ -2,17 +2,32 @@ import { useProjectById } from "@/store/projects/project.selectors";
 
 const ProjectCard = ({ projectId, onClick }: { projectId: string; onClick: () => void }) => {
   const project = useProjectById(projectId);
-  const { title, description, statuses } = project || {};
+  const { title, description, statuses = [] } = project || {};
+  const visible = statuses.slice(0, 4);
 
   return (
-    <div
+    <button
+      type="button"
       onClick={onClick}
-      className="flex flex-col w-56 md:w-72 h-40 border-zinc-500 border rounded-lg p-2 cursor-pointer bg-white/10 select-none transition-all duration-200 hover:text-violet-400 hover:shadow-lg hover:-translate-y-1"
+      data-testid={`project-card-${projectId}`}
+      className="group flex h-44 flex-col rounded-xl border border-border/80 bg-card/80 p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-ring/50 hover:shadow-lg hover:shadow-black/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
     >
-      <h3 className="text-lg font-bold truncate">{title}</h3>
-      <i className="text-sm line-clamp-5 break-words">{description}</i>
-      <p className="text-xs font-bold mt-auto">Status count: {statuses?.length}</p>
-    </div>
+      <h3 className="truncate text-lg font-semibold tracking-tight group-hover:text-primary">{title}</h3>
+      <p className="mt-1 line-clamp-3 break-words text-base text-muted-foreground">
+        {description || <span className="italic opacity-60">No description</span>}
+      </p>
+      <div className="mt-auto flex flex-wrap gap-1.5 pt-3">
+        {visible.map((s) => (
+          <span key={s.id} className="max-w-[8rem] truncate rounded-md bg-white/[0.06] px-2 py-0.5 text-sm text-muted-foreground">
+            {s.text}
+          </span>
+        ))}
+        {statuses.length > visible.length && (
+          <span className="rounded-md px-1 py-0.5 text-sm text-muted-foreground">+{statuses.length - visible.length}</span>
+        )}
+        {statuses.length === 0 && <span className="text-sm text-muted-foreground">No columns</span>}
+      </div>
+    </button>
   );
 };
 

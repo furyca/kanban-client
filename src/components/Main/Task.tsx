@@ -1,114 +1,154 @@
-import { ChevronDown, ChevronUp, Edit, Trash } from "lucide-react";
+import { KeyboardEvent, MouseEvent, useState } from "react";
 import { useDraggable } from "@dnd-kit/core";
-import { format } from "date-fns";
-import { useEffect, useRef, useState } from "react";
-import { Button } from "../ui/button";
+import { formatDistanceToNowStrict } from "date-fns";
+import { CheckCircle2, ChevronDown, Circle, ListChecks, Pencil, Trash2 } from "lucide-react";
+import { cn } from "@/lib/utils";
 import useModalStore from "@/store/modal/modal.store";
-import { useTaskSubtasks } from "@/store/tasks/task.selectors";
 import { TaskProps } from "@/store/tasks/type";
 
-const Task = ({ id, title, created_at, updated_at }: TaskProps) => {
+interface TaskCardProps {
+  task: TaskProps;
+  /** Rendered inside the DragOverlay (the copy that follows the pointer). */
+  overlay?: boolean;
+  /** The original card while its copy is being dragged. */
+  placeholder?: boolean;
+  onEdit?: () => void;
+  onDelete?: () => void;
+}
+
+/** Purely visual task card, shared by the board and the drag overlay. */
+export const TaskCard = ({ task, overlay, placeholder, onEdit, onDelete }: TaskCardProps) => {
   const [expanded, setExpanded] = useState(false);
-  const [contentHeight, setContentHeight] = useState(0);
-  const contentRef = useRef<HTMLDivElement>(null);
+  const subtasks = task.subtasks ?? [];
+  const done = subtasks.filter((s) => s.completed).length;
+  const allDone = subtasks.length > 0 && done === subtasks.length;
+
+  const stop = (handler?: () => void) => (e: MouseEvent) => {
+    e.stopPropagation();
+    handler?.();
+  };
+
+  return (
+    <div
+      className={cn(
+        "group relative rounded-lg border border-border/80 bg-card p-3 shadow-sm transition-[border-color,box-shadow,opacity]",
+        "hover:border-ring/40 hover:shadow-md",
+        overlay && "rotate-[1.5deg] cursor-grabbing border-ring/60 shadow-2xl shadow-black/50 ring-1 ring-ring/30",
+        placeholder && "border-dashed border-ring/40 bg-card/40 opacity-40 shadow-none",
+      )}
+    >
+      <div className="flex items-start gap-2">
+        <h3 className="min-w-0 flex-1 break-words text-base font-medium leading-snug text-foreground">{task.title}</h3>
+
+        {!overlay && (
+          <div className="-mr-1 -mt-1 flex shrink-0 gap-0.5 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
+            <button
+              type="button"
+              onClick={stop(onEdit)}
+              onPointerDown={(e) => e.stopPropagation()}
+              title="Edit task"
+              aria-label="Edit task"
+              data-testid={`open-update-task-modal-${task.id}`}
+              className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={stop(onDelete)}
+              onPointerDown={(e) => e.stopPropagation()}
+              title="Delete task"
+              aria-label="Delete task"
+              data-testid={`open-delete-task-modal-${task.id}`}
+              className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/15 hover:text-red-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="mt-3 flex items-center justify-between gap-2 text-sm text-muted-foreground">
+        {subtasks.length > 0 ? (
+          <button
+            type="button"
+            onClick={stop(() => setExpanded((p) => !p))}
+            onPointerDown={(e) => e.stopPropagation()}
+            title={expanded ? "Hide subtasks" : "Show subtasks"}
+            aria-expanded={expanded}
+            className={cn(
+              "-ml-1 inline-flex items-center gap-1 rounded-md px-1 py-0.5 hover:bg-accent hover:text-foreground",
+              allDone && "text-emerald-400",
+            )}
+          >
+            <ListChecks className="h-3.5 w-3.5" />
+            <span className="tabular-nums">
+              {done}/{subtasks.length}
+            </span>
+            <ChevronDown className={cn("h-3 w-3 transition-transform", expanded && "rotate-180")} />
+          </button>
+        ) : (
+          <span />
+        )}
+        <span title={`Updated ${new Date(task.updated_at).toLocaleString()}`}>
+          {formatDistanceToNowStrict(new Date(task.updated_at), { addSuffix: true })}
+        </span>
+      </div>
+
+      {subtasks.length > 0 && (
+        <div className={cn("grid transition-[grid-template-rows] duration-200", expanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
+          <ul className="overflow-hidden">
+            <li className="h-2" aria-hidden />
+            {subtasks.map(({ id, text, completed }) => (
+              <li key={id} className="flex items-start gap-2 py-0.5 text-sm">
+                {completed ? (
+                  <CheckCircle2 className="mt-px h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                ) : (
+                  <Circle className="mt-px h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                )}
+                <span className={cn("break-words", completed ? "text-muted-foreground line-through" : "text-foreground/90")}>
+                  {text}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+};
+
+/** Draggable task on the board. Clicking (without dragging) opens the editor. */
+const Task = (task: TaskProps) => {
   const setModal = useModalStore((s) => s.setModal);
-  const subtasks = useTaskSubtasks(id);
   const setCurrentTaskId = useModalStore((s) => s.setCurrentTaskId);
-  const { attributes, listeners, setNodeRef, transform } = useDraggable({
-    id,
-  });
-  const style = transform ? { opacity: 0 } : undefined;
-  const formattedCreationDate = format(new Date(created_at), "d MMM yyyy HH:mm");
-  const formattedUpdateDate = format(new Date(updated_at), "d MMM yyyy HH:mm");
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: task.id });
 
-  const openDeleteTaskModal = () => {
-    setCurrentTaskId(id);
-    setModal("delete_task");
+  const open = (modal: "update_task" | "delete_task") => {
+    setCurrentTaskId(task.id);
+    setModal(modal);
   };
 
-  const openEditTaskModal = () => {
-    setCurrentTaskId(id);
-    setModal("update_task");
+  const handleKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Enter" && e.target === e.currentTarget) open("update_task");
   };
-
-  useEffect(() => {
-    setContentHeight(contentRef.current?.scrollHeight ?? 0);
-  }, [subtasks?.length]);
 
   return (
     <div
       ref={setNodeRef}
-      style={style}
       {...listeners}
       {...attributes}
+      onClick={() => open("update_task")}
+      onKeyDown={handleKeyDown}
       data-testid="task"
-      className="cursor-grab active:cursor-grabbing border-zinc-500 border rounded-lg p-2 bg-white/10 select-none mt-5 first:mt-1 group relative"
+      className="cursor-grab select-none rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 active:cursor-grabbing"
     >
-      {/* HEADER */}
-      <div className="flex justify-between items-center mb-2">
-        <h3 className="font-bold truncate">{title}</h3>
-
-        <div className="flex gap-1 opacity-100 md:opacity-0 group-hover:opacity-100 transition-all">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={openEditTaskModal}
-            title="Edit Task"
-            data-testid={`open-update-task-modal-${id}`}
-            className="p-1.5 h-fit rounded-sm bg-violet-500 text-white md:bg-transparent md:text-violet-400 hover:bg-violet-600 hover:text-white"
-          >
-            <Edit size={16} strokeWidth={1.5} />
-          </Button>
-
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={openDeleteTaskModal}
-            title="Delete Task"
-            data-testid={`open-delete-task-modal-${id}`}
-            className="p-1.5 h-fit rounded-sm bg-red-900 text-white md:bg-transparent md:text-red-600 hover:bg-red-800 hover:text-white"
-          >
-            <Trash size={16} strokeWidth={1.5} />
-          </Button>
-        </div>
-      </div>
-
-      {/* SUBTASKS */}
-      <div
-        ref={contentRef}
-        style={{
-          maxHeight: expanded ? contentHeight : 0,
-          opacity: expanded ? 1 : 0,
-        }}
-        className="transition-all duration-500 delay-75 overflow-hidden pb-2"
-      >
-        {subtasks?.length ? (
-          subtasks.map(({ id, text, completed }) => (
-            <p key={id} className={`mb-1 last:mb-3 text-sm ${completed ? "line-through" : ""}`}>
-              - {text}
-            </p>
-          ))
-        ) : (
-          <p className="mb-2 text-sm">No subtasks</p>
-        )}
-      </div>
-
-      {/* DATES */}
-      <div className="flex justify-between items-center mb-2 text-xs font-bold tracking-tight">
-        <p title="Created">{formattedCreationDate}</p>
-        <p title="Updated">{formattedUpdateDate}</p>
-      </div>
-
-      {/* EXPAND BUTTON */}
-      <div className="absolute z-[1] w-full left-0 -bottom-4 cursor-auto">
-        <div
-          onClick={() => setExpanded((p) => !p)}
-          title={expanded ? "Collapse" : "Expand"}
-          className="bg-indigo-950/80 w-8 h-8 rounded-full mx-auto flex justify-center items-center cursor-pointer border border-violet-700 transition-transform hover:scale-125 hover:border-2"
-        >
-          {expanded ? <ChevronUp /> : <ChevronDown />}
-        </div>
-      </div>
+      <TaskCard
+        task={task}
+        placeholder={isDragging}
+        onEdit={() => open("update_task")}
+        onDelete={() => open("delete_task")}
+      />
     </div>
   );
 };

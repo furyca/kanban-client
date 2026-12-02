@@ -1,9 +1,9 @@
-import Label from "@/components/Modals/FormElements/Label";
 import { Plus } from "lucide-react";
-import StatusInput from "../FormElements/StatusInput";
 import { useFieldArray, useFormContext } from "react-hook-form";
+import Label from "@/components/Modals/FormElements/Label";
 import { Button } from "@/components/ui/button";
 import { CreateProjectInput, UpdateProjectInput } from "@/store/projects/type";
+import StatusInput from "../FormElements/StatusInput";
 import { ProjectField } from "./type";
 
 const StatusField = () => {
@@ -20,22 +20,24 @@ const StatusField = () => {
       project_id: "",
     });
   };
+
   return (
-    <section className="md:ps-10 md:pe-6 px-2 py-2">
-      <Label text="Status" forElement="status" />
-      <div id="status">
+    <section>
+      <Label text="Columns" forElement="status" hint={`${fields.length} ${fields.length === 1 ? "column" : "columns"}`} />
+      <div id="status" className="space-y-2">
         {fields.map((field: ProjectField, index: number) => (
           <StatusInput key={field.id} index={index} remove={remove} />
         ))}
       </div>
       <Button
         type="button"
-        className="mt-4 py-3 w-full transition-all duration-300 text-slate-300 bg-zinc-900 hover:bg-zinc-950"
+        variant="ghost"
+        className="mt-2 w-full justify-start border border-dashed border-border text-muted-foreground hover:border-ring/50 hover:text-foreground"
         onClick={handleAppend}
-        data-testid={`add-status-button`}
+        data-testid="add-status-button"
       >
         <Plus />
-        Add More Status
+        Add column
       </Button>
     </section>
   );

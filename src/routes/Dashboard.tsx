@@ -22,13 +22,13 @@ const Dashboard = () => {
     selectedProjectID && fetchTasks(signal);
   }, [selectedProjectID, fetchTasks]);
   return (
-    <div className="flex flex-grow h-full">
+    <div className="flex min-h-0 flex-1">
       <SideBar />
-      <main className="w-full flex flex-col flex-grow">
+      <main className="flex min-w-0 flex-1 flex-col">
         {selectedProjectID ? (
           <>
             <ProjectSummary />
-            <div className="relative grid grid-rows-[auto,1fr] w-full flex-grow">
+            <div className="relative min-h-0 flex-1">
               <StatusArea />
             </div>
           </>

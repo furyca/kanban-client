@@ -8,10 +8,9 @@ export type TitleInputProps = {
   id: string;
   label: string;
   message: string;
-  form_type: FormType;
+  placeholder?: string;
 };
 
 export type DescSectionProps = {
   id: string;
-  form_type: FormType;
 };

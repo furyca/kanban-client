@@ -11,6 +11,8 @@ interface AuthState {
   isAuthChecked: boolean;
   signedUp: boolean;
   setSignedUp: (value: boolean) => void;
+  authError: string | null;
+  clearAuthError: () => void;
 
   loadingAuth: boolean;
 
@@ -23,6 +25,26 @@ interface AuthState {
   checkAuth: () => Promise<void>;
 }
 
+// Shared promise so that refreshes requested at the same time in this tab
+// reuse one network request.
+let refreshInFlight: Promise<boolean> | null = null;
+
+/**
+ * Runs the refresh while holding a cross-tab lock (Web Locks API), so two tabs
+ * never send the same, about-to-be-rotated cookie at once. A tab that waited
+ * for the lock sends the cookie the previous tab just received.
+ */
+const runRefreshOnce = (refresh: () => Promise<boolean>): Promise<boolean> =>
+  typeof navigator !== "undefined" && navigator.locks
+    ? navigator.locks.request("kanban-refresh-token", refresh)
+    : refresh();
+
+const errorMessage = (err: unknown, fallback: string) => {
+  // fetch() rejects with a TypeError when the server can't be reached.
+  if (err instanceof TypeError) return "Can't reach the server. Check your connection and try again.";
+  return err instanceof Error && err.message ? err.message : fallback;
+};
+
 const useAuthStore = create<AuthState>((set, get) => ({
   accessToken: null,
   user: null,
@@ -30,118 +52,128 @@ const useAuthStore = create<AuthState>((set, get) => ({
   isAuthChecked: false,
   signedUp: false,
   setSignedUp: (value: boolean) => set({ signedUp: value }),
+  authError: null,
+  clearAuthError: () => set({ authError: null }),
 
   loadingAuth: false,
 
   login: async (data) => {
-    set({ loadingAuth: true });
-    const response = await apiFetch(
-      "/login",
-      {
-        method: "POST",
-        body: JSON.stringify(data),
-      },
-      false,
-    );
+    set({ loadingAuth: true, authError: null });
+    try {
+      const response = await apiFetch(
+        "/login",
+        {
+          method: "POST",
+          body: JSON.stringify(data),
+        },
+        false,
+      );
 
-    if (!response) {
+      set({
+        accessToken: response.accessToken,
+        user: response.user,
+        isAuthenticated: true,
+      });
+    } catch (err) {
+      set({ authError: errorMessage(err, "Login failed.") });
+    } finally {
       set({ loadingAuth: false });
-      return;
     }
-
-    set({
-      accessToken: response.accessToken,
-      user: response.user,
-      isAuthenticated: true,
-      loadingAuth: false,
-    });
   },
 
   googleLogin: async (token) => {
-    set({ loadingAuth: true });
-    const response = await apiFetch(
-      "/googleAuth",
-      {
-        method: "POST",
-        body: JSON.stringify({ token: token.credential }),
-      },
-      false,
-    );
+    set({ loadingAuth: true, authError: null });
+    try {
+      const response = await apiFetch(
+        "/googleAuth",
+        {
+          method: "POST",
+          body: JSON.stringify({ token: token.credential }),
+        },
+        false,
+      );
 
-    if (!response) {
+      set({
+        accessToken: response.accessToken,
+        user: response.user,
+        isAuthenticated: true,
+      });
+    } catch (err) {
+      set({ authError: errorMessage(err, "Google sign-in failed.") });
+    } finally {
       set({ loadingAuth: false });
-      return;
     }
-    set({
-      accessToken: response.accessToken,
-      user: response.user,
-      isAuthenticated: true,
-      loadingAuth: false,
-    });
   },
 
   signup: async (data) => {
-    set({ loadingAuth: true });
-    const response = await apiFetch(
-      "/signup",
-      {
-        method: "POST",
-        body: JSON.stringify(data),
-      },
-      false,
-    );
+    set({ loadingAuth: true, authError: null });
+    try {
+      await apiFetch(
+        "/signup",
+        {
+          method: "POST",
+          body: JSON.stringify(data),
+        },
+        false,
+      );
 
-    if (!response) {
+      set({ signedUp: true });
+    } catch (err) {
+      set({ authError: errorMessage(err, "Sign up failed.") });
+    } finally {
       set({ loadingAuth: false });
-      return;
     }
-
-    set({ loadingAuth: false, signedUp: true });
-
-    // set({
-    //   accessToken: response.accessToken,
-    //   user: response.user,
-    //   isAuthenticated: true,
-    //   loadingAuth: false,
-    // });
   },
 
   logout: async () => {
     set({ loadingAuth: true });
 
-    await apiFetch("/logout", {
-      method: "POST",
-      credentials: "include",
-    });
-
-    set({
-      accessToken: null,
-      user: null,
-      isAuthenticated: false,
-      loadingAuth: false,
-    });
+    try {
+      // /logout is a public route: it only needs the refresh-token cookie.
+      await apiFetch("/logout", { method: "POST" }, false);
+    } catch (err) {
+      console.error("Logout request failed:", err);
+    } finally {
+      // Always clear the local session, even if the request failed.
+      set({
+        accessToken: null,
+        user: null,
+        isAuthenticated: false,
+        loadingAuth: false,
+      });
+    }
   },
 
-  refreshAccessToken: async () => {
-    try {
-      const res = await fetch(`${baseURL}/refresh-token`, {
-        method: "POST",
-        credentials: "include",
+  refreshAccessToken: () => {
+    // The server rotates the refresh token on every call, so concurrent
+    // refreshes must be collapsed into one request (see runRefreshOnce).
+    if (!refreshInFlight) {
+      refreshInFlight = runRefreshOnce(async () => {
+        try {
+          const res = await fetch(`${baseURL}/refresh-token`, {
+            method: "POST",
+            credentials: "include",
+          });
+
+          const data = await res.json();
+
+          if (!data.user || !data.accessToken) return false;
+
+          set({
+            accessToken: data.accessToken,
+            user: data.user,
+            isAuthenticated: true,
+          });
+
+          return true;
+        } catch {
+          return false;
+        }
+      }).finally(() => {
+        refreshInFlight = null;
       });
-
-      const data = await res.json();
-
-      if (!data.user || !data.accessToken) return false;
-
-      set({
-        accessToken: data.accessToken,
-        isAuthenticated: true,
-      });
-
-      return true;
-    } catch (error) {
-      return false;
     }
+    return refreshInFlight;
   },
 
   fetchUser: async () => {

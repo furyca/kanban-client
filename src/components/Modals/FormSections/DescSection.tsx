@@ -1,37 +1,35 @@
-import Label from "@/components/Modals/FormElements/Label";
 import { useState } from "react";
+import { useFormContext } from "react-hook-form";
+import Label from "@/components/Modals/FormElements/Label";
+import { Textarea } from "@/components/ui/input";
+import { CreateProjectInput, UpdateProjectInput } from "@/store/projects/type";
 import { descRules } from "../formRules";
 import InputInfo from "../FormElements/InputInfo";
-import { useFormContext } from "react-hook-form";
 import { DescSectionProps } from "./type";
-import { useSelectedProject } from "@/store/projects/project.selectors";
-import { CreateProjectInput, UpdateProjectInput } from "@/store/projects/type";
 
-const DescSection = ({ id, form_type }: DescSectionProps) => {
-  const [length, setLength] = useState<number>(0);
-  const selectedProject = useSelectedProject();
+const DescSection = ({ id }: DescSectionProps) => {
   const {
     register,
+    getValues,
     formState: { errors },
   } = useFormContext<CreateProjectInput | UpdateProjectInput>();
-  const defaultDesc = () => {
-    if (form_type === "update_project") {
-      return selectedProject?.description;
-    }
-    return "";
-  };
+  const [length, setLength] = useState<number>(() => (getValues("description") ?? "").length);
+  const field = register("description", descRules);
 
   return (
-    <section className="md:ps-10 md:pe-6 px-2 py-2">
-      <Label text="Description" forElement={id} />
-      <textarea
+    <section>
+      <Label text="Description" forElement={id} hint="Optional" />
+      <Textarea
         id={id}
-        className="resize-none h-24 shadow-xs bg-slate-300/80 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block w-full p-2.5 placeholder-gray-500 shadow-xs-light"
-        placeholder="Type a description"
-        defaultValue={defaultDesc()}
+        rows={3}
+        placeholder="What is this project about?"
         data-testid={id}
-        {...register("description", descRules)}
-        onChange={(e) => setLength(e.target.value.length)}
+        aria-invalid={!!errors?.description}
+        {...field}
+        onChange={(e) => {
+          field.onChange(e);
+          setLength(e.target.value.length);
+        }}
       />
       <InputInfo
         error={errors?.description}

@@ -15,7 +15,7 @@ export default function Root() {
   if (!isAuthChecked) return null
 
   return (
-    <div className="scroll-smooth h-dvh flex flex-col overflow-hidden bg-gradient-to-br from-[#0f0c29] via-[#302b63] to-[#24243e] text-slate-300 p-0">
+    <div className="flex h-dvh flex-col overflow-hidden bg-[#0e0d1c] bg-[radial-gradient(ellipse_80%_60%_at_70%_-10%,rgba(99,102,241,0.18),transparent),radial-gradient(ellipse_60%_50%_at_0%_110%,rgba(139,92,246,0.10),transparent)] text-foreground">
       <NavBar />
       <Outlet />
       <ModalRenderer />
